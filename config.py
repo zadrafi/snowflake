@@ -11,8 +11,6 @@ Usage in any page:
     config = get_doc_type_config(session, "UTILITY_BILL")
     inject_custom_css()  # call once per page for consistent styling
 """
-DB = "AI_EXTRACT_POC.DOCUMENTS"
-STAGE = "AI_EXTRACT_POC.DOCUMENTS.DOCUMENT_STAGE
 import json
 import streamlit as st
 from snowflake.snowpark.context import get_active_session
