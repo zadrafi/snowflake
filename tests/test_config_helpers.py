@@ -53,7 +53,7 @@ def _import_config(mock_session):
     }):
         import os
         config_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "..", "streamlit"
+            os.path.dirname(os.path.abspath(__file__)), ".."
         )
         sys.path.insert(0, config_dir)
         try:

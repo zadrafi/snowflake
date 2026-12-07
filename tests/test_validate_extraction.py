@@ -26,7 +26,7 @@ import pytest
 def ve():
     """Import validate_extraction module."""
     ve_dir = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "streamlit"
+        os.path.dirname(os.path.abspath(__file__)), ".."
     )
     sys.path.insert(0, ve_dir)
     try:

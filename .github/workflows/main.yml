@@ -1,4 +1,4 @@
-# .github/workflows/test.yml
+# .github/workflows/main.yml
 name: Test Suite
 on:
   pull_request:
@@ -27,13 +27,24 @@ jobs:
   integration-tests:
     runs-on: ubuntu-latest
     needs: unit-tests  # only run if unit tests pass
+    env:
+      # Empty when the secret is not available, e.g. on Dependabot PRs and
+      # PRs from forks, which do not receive Actions secrets.
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
     steps:
+      - name: Skip when Snowflake credentials are unavailable
+        if: env.SNOWFLAKE_ACCOUNT == ''
+        run: echo "::notice::SNOWFLAKE_ACCOUNT secret not available; skipping integration tests."
       - uses: actions/checkout@v4
+        if: env.SNOWFLAKE_ACCOUNT != ''
       - uses: actions/setup-python@v5
+        if: env.SNOWFLAKE_ACCOUNT != ''
         with:
           python-version: "3.11"
-      - run: pip install -e . pytest snowflake-connector-python
+      - if: env.SNOWFLAKE_ACCOUNT != ''
+        run: pip install -e . pytest snowflake-connector-python
       - name: Configure Snowflake connection
+        if: env.SNOWFLAKE_ACCOUNT != ''
         run: |
           mkdir -p ~/.snowflake
           cat > ~/.snowflake/connections.toml << EOF
@@ -48,4 +59,5 @@ jobs:
           EOF
           echo "${{ secrets.SNOWFLAKE_PRIVATE_KEY }}" > /tmp/rsa_key.p8
           chmod 600 /tmp/rsa_key.p8
-      - run: pytest -m sql --tb=short
+      - if: env.SNOWFLAKE_ACCOUNT != ''
+        run: pytest -m sql --tb=short

@@ -307,6 +307,12 @@ def _html_escape(s: str) -> str:
     )
 
 
+def _js_arg(s: str) -> str:
+    """Encode s as a JS string literal that is safe inside a double-quoted
+    HTML attribute (e.g. onclick="selectField(...)")."""
+    return _html_escape(json.dumps(s))
+
+
 # ─── Mode B: Interactive HTML/JS overlay ─────────────────────────────────────
 
 
@@ -356,18 +362,19 @@ def _build_interactive_html(
             opacity = "0.35" if not is_sel and selected_field else "0.25"
             border_w = "3" if is_sel else "2"
             z = "20" if is_sel else "10"
-            safe = b.field_name.replace("'", "\\'").replace('"', "&quot;")
+            attr = _html_escape(b.field_name)
+            js = _js_arg(b.field_name)
             box_divs.append(
                 f"""
-            <div class="fbox" data-field="{safe}"
+            <div class="fbox" data-field="{attr}"
                  style="left:{bx:.1f}px;top:{by:.1f}px;width:{bw:.1f}px;height:{bh:.1f}px;
                         border:{border_w}px solid {b.color};
                         background:rgba({_hex_to_rgb(b.color)},{opacity});
                         z-index:{z};"
-                 onclick="selectField('{safe}')"
-                 onmouseenter="hoverField('{safe}',true)"
-                 onmouseleave="hoverField('{safe}',false)">
-                <span class="fbox-label" style="background:{b.color};">{b.field_name}</span>
+                 onclick="selectField({js})"
+                 onmouseenter="hoverField({js},true)"
+                 onmouseleave="hoverField({js},false)">
+                <span class="fbox-label" style="background:{b.color};">{attr}</span>
             </div>"""
             )
 
@@ -378,16 +385,17 @@ def _build_interactive_html(
         s_cls = info["status"]
         loc = "&#128205;" if info["has_box"] else "&#10060;"
         is_sel = "selected" if selected_field == fname else ""
-        safe = fname.replace("'", "\\'").replace('"', "&quot;")
+        attr = _html_escape(fname)
+        js = _js_arg(fname)
         panel_rows.append(
             f"""
-        <div class="fpanel-row {s_cls} {is_sel}" data-field="{safe}"
-             onclick="selectField('{safe}')"
-             onmouseenter="hoverField('{safe}',true)"
-             onmouseleave="hoverField('{safe}',false)">
+        <div class="fpanel-row {s_cls} {is_sel}" data-field="{attr}"
+             onclick="selectField({js})"
+             onmouseenter="hoverField({js},true)"
+             onmouseleave="hoverField({js},false)">
             <div class="fpanel-color" style="background:{info['color']};"></div>
             <div class="fpanel-content">
-                <div class="fpanel-name">{s_icon} {fname} {loc}</div>
+                <div class="fpanel-name">{s_icon} {attr} {loc}</div>
                 <div class="fpanel-value">{_html_escape(info['value'])}</div>
             </div>
         </div>"""
@@ -397,6 +405,8 @@ def _build_interactive_html(
     located = sum(1 for v in fields_seen.values() if v["has_box"])
     failed = sum(1 for v in fields_seen.values() if v["status"] == "fail")
     warned = sum(1 for v in fields_seen.values() if v["status"] == "warn")
+    # Escape "<" so a field name containing "</script>" cannot end the block.
+    selected_js = json.dumps(selected_field).replace("<", "\\u003c")
 
     return f"""<!DOCTYPE html>
 <html><head><style>
@@ -449,7 +459,7 @@ body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgro
   </div>
 </div>
 <script>
-var currentField={json.dumps(selected_field)};
+var currentField={selected_js};
 function selectField(n){{currentField=currentField===n?null:n;updateHighlights();scrollToBox(currentField)}}
 function hoverField(n,e){{document.querySelectorAll('.fbox[data-field="'+n+'"]').forEach(function(el){{if(e)el.classList.add('active');else if(currentField!==n)el.classList.remove('active')}});document.querySelectorAll('.fpanel-row[data-field="'+n+'"]').forEach(function(el){{if(e)el.classList.add('highlighted');else if(currentField!==n)el.classList.remove('highlighted')}})}}
 function updateHighlights(){{document.querySelectorAll('.fbox').forEach(function(el){{el.classList.remove('active');if(currentField){{el.style.opacity=el.getAttribute('data-field')===currentField?'1':'0.12'}}else{{el.style.opacity=''}}}});document.querySelectorAll('.fpanel-row').forEach(function(el){{el.classList.remove('selected','highlighted')}});if(currentField){{document.querySelectorAll('.fbox[data-field="'+currentField+'"]').forEach(function(el){{el.classList.add('active')}});document.querySelectorAll('.fpanel-row[data-field="'+currentField+'"]').forEach(function(el){{el.classList.add('selected')}})}}}}

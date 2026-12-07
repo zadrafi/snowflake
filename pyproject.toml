@@ -12,3 +12,11 @@ dependencies = [
     "statsmodels",
     "pandas"
 ]
+
+# This repo is a Streamlit-in-Snowflake app, not a distributable library.
+# The flat layout (sql/, pages/, tests/ next to top-level modules) trips
+# setuptools' automatic package discovery, so turn discovery off: installing
+# this project (pip install -e .) then installs only its dependencies.
+[tool.setuptools]
+packages = []
+py-modules = []
