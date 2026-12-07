@@ -1,86 +1,120 @@
 -- =============================================================================
--- 02_tables.sql — Tables for raw invoices, extraction results, and AP ledger
+-- 02_tables.sql — Document Tracking and Extraction Results Tables
+--
+-- These tables store:
+--   1. File metadata (what's been staged and processed)
+--   2. Entity extraction results (header-level fields from each document)
+--   3. Table extraction results (line items / tabular data from each document)
+--
+-- The fixed columns (field_1..field_10, col_1..col_5) provide backward
+-- compatibility. The VARIANT columns (raw_extraction, raw_line_data) store
+-- the full AI_EXTRACT JSON response so any document type with any number
+-- of fields works without schema changes.
 -- =============================================================================
 
-USE DATABASE AP_DEMO_DB;
-USE SCHEMA AP;
+USE ROLE AI_EXTRACT_APP;
+USE DATABASE AI_EXTRACT_POC;
+USE SCHEMA DOCUMENTS;
+USE WAREHOUSE AI_EXTRACT_WH;
 
 -- ---------------------------------------------------------------------------
--- RAW_INVOICES: Tracks every PDF file staged for processing
+-- RAW_DOCUMENTS: Tracks every file staged for processing
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS RAW_INVOICES (
-    file_name       VARCHAR NOT NULL,
-    file_path       VARCHAR NOT NULL,          -- full stage path: @INVOICE_STAGE/invoice_001.pdf
-    staged_at       TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
-    extracted       BOOLEAN DEFAULT FALSE,
-    extracted_at    TIMESTAMP_NTZ,
-    extraction_error VARCHAR,
-    CONSTRAINT pk_raw_invoices PRIMARY KEY (file_name)
+CREATE TABLE IF NOT EXISTS RAW_DOCUMENTS (
+    file_name         VARCHAR NOT NULL,
+    file_path         VARCHAR NOT NULL,
+    doc_type          VARCHAR DEFAULT 'INVOICE',   -- INVOICE | CONTRACT | RECEIPT | custom
+    staged_at         TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    extracted         BOOLEAN DEFAULT FALSE,
+    extracted_at      TIMESTAMP_NTZ,
+    extraction_error  VARCHAR,
+    CONSTRAINT pk_raw_documents PRIMARY KEY (file_name)
 );
 
 -- ---------------------------------------------------------------------------
--- EXTRACTED_INVOICES: Header-level data extracted by AI_EXTRACT
+-- EXTRACTED_FIELDS: Entity-level data pulled from each document
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS EXTRACTED_INVOICES (
-    invoice_id          NUMBER AUTOINCREMENT PRIMARY KEY,
-    file_name           VARCHAR NOT NULL,
-    vendor_name         VARCHAR,
-    invoice_number      VARCHAR,
-    po_number           VARCHAR,
-    invoice_date        DATE,
-    due_date            DATE,
-    payment_terms       VARCHAR,
-    bill_to             VARCHAR,
-    subtotal            NUMBER(12,2),
-    tax_amount          NUMBER(12,2),
-    total_amount        NUMBER(12,2),
-    status              VARCHAR DEFAULT 'PENDING',   -- PENDING, APPROVED, PAID
-    payment_date        DATE,
-    extracted_at        TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
-    CONSTRAINT fk_raw FOREIGN KEY (file_name) REFERENCES RAW_INVOICES(file_name)
+-- Fixed columns (field_1..field_10) are populated for the first 10 fields.
+-- raw_extraction stores the FULL AI_EXTRACT JSON response — any number of
+-- fields, any types. New document types with >10 fields use raw_extraction.
+-- ┌─────────────────────────────────────────────────────────────────────────┐
+-- │  For new document types, you do NOT need to add columns here.          │
+-- │  Just configure DOCUMENT_TYPE_CONFIG and the extraction prompt.        │
+-- │  The full response is stored in raw_extraction as VARIANT/JSON.        │
+-- └─────────────────────────────────────────────────────────────────────────┘
+
+CREATE TABLE IF NOT EXISTS EXTRACTED_FIELDS (
+    record_id         NUMBER AUTOINCREMENT PRIMARY KEY,
+    file_name         VARCHAR NOT NULL,
+
+    -- Fixed columns for backward compatibility (first 10 fields)
+    field_1           VARCHAR,       -- e.g., vendor_name / party_a / store_name
+    field_2           VARCHAR,       -- e.g., invoice_number / contract_id / receipt_number
+    field_3           VARCHAR,       -- e.g., po_number / reference_number
+    field_4           DATE,          -- e.g., document_date / invoice_date / effective_date
+    field_5           DATE,          -- e.g., due_date / expiration_date
+    field_6           VARCHAR,       -- e.g., payment_terms / contract_type
+    field_7           VARCHAR,       -- e.g., bill_to / ship_to / recipient
+    field_8           NUMBER(12,2),  -- e.g., subtotal / base_amount
+    field_9           NUMBER(12,2),  -- e.g., tax_amount / discount
+    field_10          NUMBER(12,2),  -- e.g., total_amount / contract_value
+
+    -- Full AI_EXTRACT response as JSON — supports any number of fields
+    raw_extraction    VARIANT,       -- e.g., {"vendor_name":"Acme","total":1500.00,...}
+
+    -- Metadata
+    status            VARCHAR DEFAULT 'EXTRACTED',
+    extracted_at      TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+
+    CONSTRAINT fk_raw FOREIGN KEY (file_name) REFERENCES RAW_DOCUMENTS(file_name)
 );
 
 -- ---------------------------------------------------------------------------
--- EXTRACTED_LINE_ITEMS: Line-level data extracted by AI_EXTRACT (table mode)
+-- EXTRACTED_TABLE_DATA: Line items / tabular data from each document
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS EXTRACTED_LINE_ITEMS (
-    line_item_id    NUMBER AUTOINCREMENT PRIMARY KEY,
-    file_name       VARCHAR NOT NULL,
-    invoice_number  VARCHAR,
-    line_number     NUMBER,
-    product_name    VARCHAR,
-    category        VARCHAR,
-    quantity        NUMBER(10,2),
-    unit_price      NUMBER(10,2),
-    line_total      NUMBER(12,2),
-    CONSTRAINT fk_line_raw FOREIGN KEY (file_name) REFERENCES RAW_INVOICES(file_name)
+-- Fixed columns (col_1..col_5) handle up to 5 table columns.
+-- raw_line_data stores the full line item as JSON for flexible schemas.
+-- ┌─────────────────────────────────────────────────────────────────────────┐
+-- │  For new document types, you do NOT need to add columns here.          │
+-- │  Configure table_extraction_schema in DOCUMENT_TYPE_CONFIG instead.    │
+-- │  The full line-item data is stored in raw_line_data as VARIANT/JSON.   │
+-- └─────────────────────────────────────────────────────────────────────────┘
+
+CREATE TABLE IF NOT EXISTS EXTRACTED_TABLE_DATA (
+    line_id           NUMBER AUTOINCREMENT PRIMARY KEY,
+    file_name         VARCHAR NOT NULL,
+    record_id         VARCHAR,       -- Links to parent document (e.g., invoice_number)
+    line_number       NUMBER,
+
+    -- Fixed columns for backward compatibility (first 5 table columns)
+    col_1             VARCHAR,       -- e.g., product_name / procedure_code / milestone
+    col_2             VARCHAR,       -- e.g., category / description
+    col_3             NUMBER(10,2),  -- e.g., quantity
+    col_4             NUMBER(10,2),  -- e.g., unit_price / charge
+    col_5             NUMBER(12,2),  -- e.g., line_total / amount
+
+    -- Full line item as JSON — supports any number of table columns
+    raw_line_data     VARIANT,       -- e.g., {"description":"Widget","qty":5,"total":50.00}
+
+    CONSTRAINT fk_table_raw FOREIGN KEY (file_name) REFERENCES RAW_DOCUMENTS(file_name)
 );
 
 -- ---------------------------------------------------------------------------
--- VENDORS: Reference table for vendor normalization
+-- Register all staged files into RAW_DOCUMENTS
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS VENDORS (
-    vendor_id       NUMBER AUTOINCREMENT PRIMARY KEY,
-    vendor_name     VARCHAR NOT NULL,
-    address         VARCHAR,
-    default_terms   VARCHAR,
-    CONSTRAINT uq_vendor_name UNIQUE (vendor_name)
-);
+-- Run this AFTER uploading your documents to the stage.
+-- Safe to re-run — skips files already registered.
 
--- Seed vendor reference data
-INSERT INTO VENDORS (vendor_name, address, default_terms)
-SELECT column1, column2, column3
-FROM VALUES
-    ('McLane Company, Inc.',       '4747 McLane Parkway, Temple, TX 76504',                   'Net 15'),
-    ('Core-Mark International',     '395 Oyster Point Blvd, South San Francisco, CA 94080',   'Net 30'),
-    ('S&P Company',                 '1600 Distribution Dr, Duluth, GA 30097',                 'Net 15'),
-    ('Coca-Cola Bottling Co.',      'One Coca-Cola Plaza, Atlanta, GA 30313',                 'Net 30'),
-    ('PepsiCo / Frito-Lay',        '7701 Legacy Drive, Plano, TX 75024',                     'Net 30'),
-    ('Anheuser-Busch InBev',       'One Busch Place, St. Louis, MO 63118',                   'Net 30'),
-    ('Altria Group / Philip Morris','6601 W Broad Street, Richmond, VA 23230',                'Net 15'),
-    ('Keurig Dr Pepper',           '53 South Avenue, Burlington, MA 01803',                   'Net 30'),
-    ('Mars Wrigley Confectionery',  '800 High Street, Hackettstown, NJ 07840',               'Net 30'),
-    ('Mondelez International',      '905 W Fulton Market, Chicago, IL 60607',                'Net 60'),
-    ('Red Bull Distribution',       '1740 Stewart Street, Santa Monica, CA 90404',           'Net 15'),
-    ('Monster Beverage Corp.',      '1 Monster Way, Corona, CA 92879',                       'Net 30')
-WHERE NOT EXISTS (SELECT 1 FROM VENDORS);
+INSERT INTO RAW_DOCUMENTS (file_name, file_path, doc_type, staged_at, extracted)
+SELECT
+    RELATIVE_PATH                              AS file_name,
+    '@DOCUMENT_STAGE/' || RELATIVE_PATH        AS file_path,
+    'INVOICE'                                  AS doc_type,   -- <-- change per document type
+    CURRENT_TIMESTAMP()                        AS staged_at,
+    FALSE                                      AS extracted
+FROM DIRECTORY(@DOCUMENT_STAGE)
+WHERE RELATIVE_PATH LIKE '%.pdf'         -- <-- adjust file extension filter as needed
+  AND RELATIVE_PATH NOT IN (SELECT file_name FROM RAW_DOCUMENTS);
+
+-- Verify registered files
+SELECT * FROM RAW_DOCUMENTS ORDER BY staged_at DESC;

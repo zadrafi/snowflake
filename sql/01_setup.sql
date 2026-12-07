@@ -1,47 +1,35 @@
 -- =============================================================================
--- 01_setup.sql — Create database, schema, warehouse, stage, and compute pool
+-- 01_setup.sql — Infrastructure Setup for AI_EXTRACT POC (AI_EXTRACT_APP role)
+--
+-- Creates database, schema, warehouse, and document stage.
+-- Assumes the AI_EXTRACT_APP role already exists with necessary grants
+-- (see 01a_setup_prereqs.sql for ACCOUNTADMIN prerequisites).
+--
+-- deploy_poc.sh runs 01a first, then this file.
 -- =============================================================================
 
-USE ROLE ACCOUNTADMIN;
+USE ROLE AI_EXTRACT_APP;
 
--- Database and schema
-CREATE DATABASE IF NOT EXISTS AP_DEMO_DB;
-CREATE SCHEMA IF NOT EXISTS AP_DEMO_DB.AP;
+CREATE DATABASE IF NOT EXISTS AI_EXTRACT_POC;
+USE DATABASE AI_EXTRACT_POC;
 
--- Warehouse for extraction and queries
-CREATE WAREHOUSE IF NOT EXISTS AP_DEMO_WH
+CREATE SCHEMA IF NOT EXISTS DOCUMENTS;
+USE SCHEMA DOCUMENTS;
+
+CREATE WAREHOUSE IF NOT EXISTS AI_EXTRACT_WH
     WAREHOUSE_SIZE = 'X-SMALL'
     AUTO_SUSPEND = 120
     AUTO_RESUME = TRUE
-    INITIALLY_SUSPENDED = TRUE;
+    INITIALLY_SUSPENDED = TRUE
+    COMMENT = 'AI_EXTRACT POC — X-Small is optimal (larger does not improve AI_EXTRACT performance)';
 
-USE DATABASE AP_DEMO_DB;
-USE SCHEMA AP;
-USE WAREHOUSE AP_DEMO_WH;
+USE WAREHOUSE AI_EXTRACT_WH;
 
--- Internal stage for PDF invoices (SSE encryption required for AI_EXTRACT)
-CREATE STAGE IF NOT EXISTS INVOICE_STAGE
+-- IMPORTANT: SNOWFLAKE_SSE encryption is REQUIRED for AI_EXTRACT.
+CREATE STAGE IF NOT EXISTS DOCUMENT_STAGE
     DIRECTORY = (ENABLE = TRUE)
     ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')
-    COMMENT = 'Stage for PDF invoices to be processed by AI_EXTRACT';
+    COMMENT = 'Document stage for AI_EXTRACT POC — SSE encryption required';
 
--- Internal stage for Streamlit app files
-CREATE STAGE IF NOT EXISTS STREAMLIT_STAGE
-    DIRECTORY = (ENABLE = TRUE)
-    COMMENT = 'Stage for Streamlit in Snowflake app files';
-
--- Compute pool for Streamlit container runtime
-CREATE COMPUTE POOL IF NOT EXISTS AP_DEMO_POOL
-    MIN_NODES = 1
-    MAX_NODES = 1
-    INSTANCE_FAMILY = CPU_X64_XS
-    AUTO_SUSPEND_SECS = 300
-    AUTO_RESUME = TRUE;
-
--- Grant usage so the Streamlit app can query
-GRANT USAGE ON DATABASE AP_DEMO_DB TO ROLE PUBLIC;
-GRANT USAGE ON SCHEMA AP_DEMO_DB.AP TO ROLE PUBLIC;
-GRANT USAGE ON WAREHOUSE AP_DEMO_WH TO ROLE PUBLIC;
-GRANT SELECT ON ALL TABLES IN SCHEMA AP_DEMO_DB.AP TO ROLE PUBLIC;
-GRANT SELECT ON ALL VIEWS IN SCHEMA AP_DEMO_DB.AP TO ROLE PUBLIC;
-GRANT READ ON STAGE AP_DEMO_DB.AP.INVOICE_STAGE TO ROLE PUBLIC;
+ALTER STAGE DOCUMENT_STAGE REFRESH;
+SELECT * FROM DIRECTORY(@DOCUMENT_STAGE) ORDER BY LAST_MODIFIED DESC;

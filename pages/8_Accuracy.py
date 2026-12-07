@@ -674,7 +674,9 @@ with tab_pipeline:
             DATEDIFF('minute', rd.staged_at, CURRENT_TIMESTAMP()) AS waiting_minutes,
             rd.page_count,
             rd.file_size_bytes,
-            rd.status
+            CASE WHEN rd.extraction_error IS NOT NULL THEN 'FAILED'
+                 WHEN rd.extracted THEN 'EXTRACTED'
+                 ELSE 'PENDING' END                          AS status
         FROM {DB}.RAW_DOCUMENTS rd
             LEFT JOIN {DB}.EXTRACTED_FIELDS ef ON rd.file_name = ef.file_name
         WHERE ef.record_id IS NULL

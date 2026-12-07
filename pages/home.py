@@ -68,7 +68,7 @@ try:
     class_stats = session.sql(f"""
         SELECT
             COUNT(DISTINCT classified_doc_type) AS type_count,
-            SUM(CASE WHEN classification_method = 'CORTEX_COMPLETE' THEN 1 ELSE 0 END) AS auto_classified,
+            SUM(CASE WHEN classification_method = 'AI_CLASSIFY' THEN 1 ELSE 0 END) AS auto_classified,
             ROUND(AVG(CASE WHEN classification_confidence IS NOT NULL
                        THEN classification_confidence END), 2) AS avg_confidence
         FROM {DB}.RAW_DOCUMENTS
@@ -122,7 +122,7 @@ st.graphviz_chart(
             raw    [label="RAW_DOCUMENTS\\n(file tracking)"];
             stream [label="Stream\\n(change detect)"];
             task   [label="Scheduled Task\\n(5 min interval)"];
-            classify [label="Cortex\\nAI_COMPLETE\\n(classify)", fillcolor="#fff3cd", color="#d97706"];
+            classify [label="Cortex\\nAI_CLASSIFY\\n(classify)", fillcolor="#fff3cd", color="#d97706"];
             config [label="DOC_TYPE_CONFIG\\n(prompts + fields)"];
             ai     [label="Cortex\\nAI_EXTRACT", fillcolor="#e6f4ea", color="#34a853"];
         }
@@ -257,11 +257,13 @@ with st.expander("Quick Start Guide", expanded=False):
     st.markdown("""
 **First time setup:**
 ```sql
+-- Full run order and roles: see sql/README.md
+@sql/01a_setup_prereqs.sql       -- ACCOUNTADMIN: role, Cortex access
 @sql/01_setup.sql                -- database, schema, warehouse, stage
 @sql/02_tables.sql               -- tables
-@sql/03_procedures.sql           -- SPs
-@sql/04_tasks.sql                -- scheduled task
 @sql/05_views.sql                -- analytical views
+@sql/06_automate.sql             -- extraction SPs, stream, task
+@sql/09_document_types.sql       -- document type config
 @sql/14_auto_classification.sql  -- auto-classification
 ```
 
@@ -277,7 +279,7 @@ with st.expander("What's New", expanded=False):
     st.markdown("""
 **Top Navigation** — Horizontal nav bar replaces the sidebar menu and bottom nav buttons.
 
-**Auto-Classification** — Documents classified at extraction time via Cortex AI_COMPLETE.
+**Auto-Classification** — Documents classified at extraction time via Cortex AI_CLASSIFY.
 New types auto-provisioned and flagged for admin review.
 
 **Snip & Annotate** — Draw rectangles on PDFs to correct fields with spatial auto-mapping.
