@@ -24,7 +24,7 @@ import pytest
 
 # Ensure we can import from the streamlit directory
 _STREAMLIT_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "streamlit"
+    os.path.dirname(os.path.abspath(__file__)), ".."
 )
 sys.path.insert(0, _STREAMLIT_DIR)
 
@@ -398,9 +398,13 @@ class TestBuildInteractiveHtml:
                 page=0, color="#ef4444", status="fail",
             ),
         ]
-        html = fh._build_interactive_html(img, boxes)
-        assert "<script>" not in html
-        assert "&lt;script&gt;" in html or "script" not in html.split("fbox")[0]
+        html = fh._build_interactive_html(img, boxes, selected_field='</script><script>alert(1)//')
+        # The viewer has its own legitimate <script> block, so check that the
+        # injected payloads never appear unescaped rather than that no
+        # <script> tag exists at all.
+        assert '<script>alert("xss")' not in html
+        assert "<script>alert(1)" not in html
+        assert "&lt;script&gt;" in html
 
     def test_viewer_height_applied(self, fh):
         from PIL import Image

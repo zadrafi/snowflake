@@ -38,7 +38,7 @@ except ImportError:
 # Shared mock factory
 # ---------------------------------------------------------------------------
 _STREAMLIT_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "streamlit"
+    os.path.dirname(os.path.abspath(__file__)), ".."
 )
 
 # Sample data returned by mocked queries

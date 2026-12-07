@@ -64,7 +64,7 @@ def sf_session():
     _skip_if_no_connection()
 
     import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "streamlit"))
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from config import get_session
     return get_session()
 
@@ -78,7 +78,7 @@ def admin_session():
     _skip_if_no_connection()
 
     import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "streamlit"))
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from config import get_session
     sess = get_session()
     sess.sql("USE ROLE ACCOUNTADMIN").collect()
